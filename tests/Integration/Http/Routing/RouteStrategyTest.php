@@ -138,9 +138,11 @@ final class RouteStrategyTest extends TestCase
             /** @param list<string> $order */
             public function __construct(private array &$order) {}
 
-            public function intercept(Route $route, ServerRequestInterface $request): void
+            public function intercept(Route $route, ServerRequestInterface $request): ServerRequestInterface
             {
                 $this->order[] = 'interceptor';
+
+                return $request;
             }
         };
 
@@ -155,6 +157,42 @@ final class RouteStrategyTest extends TestCase
         $router->dispatch($this->request('GET', '/users/42'));
 
         $this->assertSame(['interceptor', 'handler'], $order);
+    }
+
+    public function testInterceptorRequestEnrichmentReachesRequestContextAndHandler(): void
+    {
+        $requestContext = new RequestContext();
+        $seen = [];
+        $interceptor = new class($seen) implements RouteInterceptorInterface {
+            /** @param array<string, mixed> $seen */
+            public function __construct(private array &$seen) {}
+
+            public function intercept(Route $route, ServerRequestInterface $request): ServerRequestInterface
+            {
+                $this->seen = [
+                    'id' => $request->getAttribute('id'),
+                ];
+
+                return $request->withAttribute('from_interceptor', 'yes');
+            }
+        };
+
+        $router = $this->createRouter($requestContext, interceptors: [$interceptor]);
+
+        $router->get('/users/{id}', function (ServerRequestInterface $request) use ($requestContext): ResponseInterface {
+            $this->assertSame('yes', $request->getAttribute('from_interceptor'));
+            $this->assertSame('42', $request->getAttribute('id'));
+            $this->assertSame('yes', $requestContext->current()?->getAttribute('from_interceptor'));
+
+            return new Response\TextResponse((string) $request->getAttribute('from_interceptor'));
+        });
+
+        $response = $router->dispatch($this->request('GET', '/users/42'));
+
+        $this->assertSame(['id' => '42'], $seen);
+        $this->assertSame('yes', (string) $response->getBody());
+        $this->assertSame('yes', $requestContext->current()?->getAttribute('from_interceptor'));
+        $this->assertSame('42', $requestContext->current()?->getAttribute('id'));
     }
 
     public function testInvalidInterceptorFactoryThrowsRuntimeException(): void
@@ -180,7 +218,10 @@ final class RouteStrategyTest extends TestCase
     {
         $dispatcher = new RecordingEventDispatcher();
         $interceptor = new class implements RouteInterceptorInterface {
-            public function intercept(Route $route, ServerRequestInterface $request): void {}
+            public function intercept(Route $route, ServerRequestInterface $request): ServerRequestInterface
+            {
+                return $request;
+            }
         };
 
         $router = $this->createRouter(

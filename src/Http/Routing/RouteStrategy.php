@@ -84,9 +84,9 @@ class RouteStrategy extends ApplicationStrategy
 
     public function invokeRouteCallable(Route $route, ServerRequestInterface $request): ResponseInterface
     {
-        $this->runInterceptors($route, $request);
-
         $request = $this->prepareRequest($route, $request);
+        $request = $this->runInterceptors($route, $request);
+
         $requestContext = $this->resolveRequestContext();
         $requestContext?->set($request);
 
@@ -127,7 +127,7 @@ class RouteStrategy extends ApplicationStrategy
         return ContainerDependency::getOrNull($container, RequestContextInterface::class);
     }
 
-    private function runInterceptors(Route $route, ServerRequestInterface $request): void
+    private function runInterceptors(Route $route, ServerRequestInterface $request): ServerRequestInterface
     {
         $container = $this->getContainer();
         if (!$container instanceof ContainerInterface) {
@@ -147,14 +147,16 @@ class RouteStrategy extends ApplicationStrategy
                 ));
             }
 
-            $interceptor->intercept($route, $request);
+            $request = $interceptor->intercept($route, $request);
             $this->dispatcher?->dispatch(new RouteInterceptorInvoked($interceptor::class, $route));
         }
+
+        return $request;
     }
 
     /**
      * Enriches the request with route variables as PSR-7 attributes.
-     * The enriched instance is passed to argument resolvers only — not stored in the container.
+     * The enriched instance is stored in RequestContext after interceptors run.
      */
     private function prepareRequest(Route $route, ServerRequestInterface $request): ServerRequestInterface
     {

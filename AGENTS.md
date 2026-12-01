@@ -54,7 +54,7 @@ Config extension (пізніше) читатиме конфіги і проки�
 
 ## Enriched request — без container refresh
 
-`RouteStrategy::prepareRequest()` додає route vars у PSR-7 attributes і повертає enriched request для resolvers/handler.
+`RouteStrategy::prepareRequest()` додає route vars у PSR-7 attributes, далі `RouteInterceptorInterface` (кожен повертає можливо збагачений request) бачить уже enriched request і може дописати своє; фінальний інстанс кладеться в `RequestContext` перед handler.
 
 Entrypoint: `$app->requestFromGlobals(...)` → `$app->handle($request)`. У контейнері `ServerRequestInterface` **не** реєструється.
 
